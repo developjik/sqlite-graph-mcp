@@ -63,7 +63,7 @@
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "web-tree-sitter": "0.25.10",
     "zod": "^4.6.7"
   },
