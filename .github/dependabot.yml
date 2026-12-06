@@ -9,6 +9,12 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # better-sqlite3 13.x requires Node >=22, while this package still supports Node >=20.
+      # Re-review major updates when the package runtime baseline drops Node 20/21 support.
+      - dependency-name: "better-sqlite3"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
