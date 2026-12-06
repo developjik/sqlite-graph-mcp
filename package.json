@@ -44,7 +44,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "npm run build",
     "test": "vitest run",
-    "vendor:wasm": "cp node_modules/tree-sitter-wasms/out/tree-sitter-typescript.wasm node_modules/tree-sitter-wasms/out/tree-sitter-tsx.wasm vendor/",
+    "vendor:wasm": "cp node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm vendor/",
     "test:watch": "vitest",
     "start": "node dist/bin/cli.js serve",
     "check:versions": "node scripts/check-version-sync.mjs",
@@ -64,14 +64,14 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^12.11.1",
-    "web-tree-sitter": "0.25.10",
+    "web-tree-sitter": "0.27.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.1",
-    "tree-sitter-wasms": "^0.1.13",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

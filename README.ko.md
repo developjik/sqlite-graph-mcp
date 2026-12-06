@@ -398,7 +398,7 @@ test/             fixtures, 단위 테스트, stdio MCP 프로토콜 테스트
 인용, 합성 디폴트 export), 두 엔진 전부, tsconfig `paths` 별칭과 워크스페이스 로컬 패키지
 (`test/fixtures/mono` 참고), 스키마 버전 마이그레이션, 사이클 안전 순회, 모든 연산자,
 플랜 DSL, 고아 검출, CLI, 그리고 공식 SDK 클라이언트와 줄바꿈 구분 JSON-RPC 양쪽으로의
-MCP 핸드셰이크를 다룹니다. `tree-sitter-wasms`를 올린 뒤에는 `npm run vendor:wasm`으로
+MCP 핸드셰이크를 다룹니다. `@vscode/tree-sitter-wasm`를 올린 뒤에는 `npm run vendor:wasm`으로
 동봉 문법을 갱신하세요.
 
 ## 라이선스

@@ -397,7 +397,7 @@ cited at the import line, synthetic default exports), both engines, tsconfig `pa
 workspace-local packages (see `test/fixtures/mono`), schema-version migration, cycle-safe
 traversal, every operator, the plan DSL, orphan detection, the CLI, and the MCP handshake
 both through the official SDK client and as raw newline-delimited JSON-RPC. Refresh the
-vendored grammars after bumping `tree-sitter-wasms` with `npm run vendor:wasm`.
+vendored grammars after bumping `@vscode/tree-sitter-wasm` with `npm run vendor:wasm`.
 
 ## License
 
