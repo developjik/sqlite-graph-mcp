@@ -324,6 +324,67 @@ function rustMatrixRisk(changedPaths) {
   return { applicable: true, message: 'Cargo 변경 감지: Rust toolchain/MSRV 확인 필요' };
 }
 
+function gitStdout(args) {
+  try {
+    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function inspectFreshness() {
+  const checkoutSha = gitStdout(['rev-parse', 'HEAD']);
+  const result = {
+    checkoutSha,
+    remoteDefaultBranch: 'unknown',
+    remoteDefaultSha: null,
+    checkoutAhead: null,
+    checkoutBehind: null,
+    freshness: 'unknown',
+    final: false,
+    message: 'checkout 또는 remote default branch SHA를 확인하지 못해 freshness를 판정할 수 없습니다.',
+  };
+  try {
+    const repoInfo = api(`repos/${repo}`);
+    result.remoteDefaultBranch = repoInfo.default_branch ?? 'unknown';
+    const branch = api(`repos/${repo}/branches/${encodeURIComponent(result.remoteDefaultBranch)}`);
+    result.remoteDefaultSha = branch.commit?.sha ?? null;
+  } catch (error) {
+    result.message = `remote default branch 조회 실패: ${error.message.split('\n')[0]}`;
+    return result;
+  }
+  if (!checkoutSha || !result.remoteDefaultSha) return result;
+  if (checkoutSha === result.remoteDefaultSha) {
+    result.checkoutAhead = 0;
+    result.checkoutBehind = 0;
+    result.freshness = 'current';
+    result.final = true;
+    result.message = 'checkout이 remote default branch와 동일합니다.';
+    return result;
+  }
+  try {
+    const comparison = api(`repos/${repo}/compare/${checkoutSha}...${result.remoteDefaultSha}`);
+    result.checkoutBehind = comparison.ahead_by ?? null;
+    result.checkoutAhead = comparison.behind_by ?? null;
+    if (result.checkoutBehind === 0 && result.checkoutAhead === 0) {
+      result.freshness = 'current';
+      result.final = true;
+      result.message = 'checkout과 remote default branch의 비교 결과 차이가 없습니다.';
+    } else if ((result.checkoutBehind ?? 0) > 0 && result.checkoutAhead === 0) {
+      result.freshness = 'stale';
+      result.final = false;
+      result.message = 'remote default branch가 checkout보다 ahead입니다. 이 결과는 확정 판정이 아니며 current main을 원격 스냅샷 또는 CI checkout 기준으로 다시 확인해야 합니다.';
+    } else {
+      result.freshness = 'unknown';
+      result.final = false;
+      result.message = 'checkout과 remote default branch가 분기했거나 비교 방향을 확정할 수 없습니다. 확정 판정으로 사용하지 않습니다.';
+    }
+  } catch (error) {
+    result.message = `checkout/default branch 비교 실패: ${error.message.split('\n')[0]}`;
+  }
+  return result;
+}
+
 function riskLevel({ updates, nativePackages, lockFindings, nodeInfo, rustInfo }) {
   const majorUpdates = [...updates.values()].filter((update) => update.major);
   if (lockFindings.some((finding) => finding.severity === 'high')) return 'high';
@@ -339,7 +400,7 @@ function escapeCell(value) {
   return String(value ?? '').replaceAll('|', '\\|').replaceAll('\n', '<br>');
 }
 
-function renderReport({ pr, updates, nativePackages, lockFindings, lockApplicable, nodeInfo, rustInfo, risk }) {
+function renderReport({ pr, updates, nativePackages, lockFindings, lockApplicable, nodeInfo, rustInfo, risk, freshnessInfo }) {
   const rows = [...updates.values()].map((update) => (
     `| ${escapeCell(update.ecosystem)} | ${escapeCell(update.name)} | ${escapeCell(update.from)} → ${escapeCell(update.to)} | ${update.major ? 'yes' : 'no'} | ${update.direct ? 'direct' : 'transitive/unknown'} |`
   ));
@@ -360,10 +421,27 @@ function renderReport({ pr, updates, nativePackages, lockFindings, lockApplicabl
     : risk === 'medium'
       ? '이 PR은 medium-risk입니다. 네이티브·툴체인·다중 업데이트 영향을 사람이 빠르게 확인하는 것을 권장합니다.'
       : '이 PR은 low-risk입니다. CI 녹색과 변경 내용 확인 후 일반 Dependabot 트리아지를 따릅니다.';
+  const freshnessRows = `| checkout SHA | \`${freshnessInfo.checkoutSha ?? 'unknown'}\` |
+| remote default branch | \`${freshnessInfo.remoteDefaultBranch}\` |
+| remote default SHA | \`${freshnessInfo.remoteDefaultSha ?? 'unknown'}\` |
+| checkout ahead/behind | ahead ${freshnessInfo.checkoutAhead ?? 'unknown'} / behind ${freshnessInfo.checkoutBehind ?? 'unknown'} |
+| freshness 판정 | **${freshnessInfo.freshness}** — ${freshnessInfo.message} |`;
+  const freshnessNotice = freshnessInfo.freshness === 'stale'
+    ? `> [!WARNING]\n> remote default branch가 checkout보다 ahead입니다. 이 결과는 **확정 판정이 아니며**, current main을 원격 스냅샷 또는 CI checkout 기준으로 다시 확인해야 합니다.`
+    : freshnessInfo.freshness === 'unknown'
+      ? `> [!WARNING]\n> checkout freshness를 확정할 수 없습니다. 이 결과는 **확정 판정이 아니며**, current main 재확인이 필요합니다.`
+      : '> checkout이 remote default branch 기준 current입니다.';
   return `${MARKER}
 ## Dependabot 영향도 분류: ${risk.toUpperCase()}
 
+${freshnessNotice}
+
 ${human}
+
+### Checkout freshness
+| 항목 | 값 |
+|---|---|
+${freshnessRows}
 
 ### 분류 요약
 | 항목 | 결과 |
@@ -430,6 +508,7 @@ function upsertComment(pr, report) {
   return created.html_url;
 }
 
+const freshnessInfo = inspectFreshness();
 const pr = api(`repos/${repo}/pulls/${prNumber}`);
 const files = apiPaged(`repos/${repo}/pulls/${prNumber}/files`, 300);
 const commits = apiPaged(`repos/${repo}/pulls/${prNumber}/commits`, 100);
@@ -460,7 +539,7 @@ const nativePackages = inspectNative(updates, headLock);
 const nodeInfo = inspectNodeMatrix(updates, basePkg);
 const rustInfo = rustMatrixRisk(changedPaths);
 const risk = riskLevel({ updates, nativePackages, lockFindings, nodeInfo, rustInfo });
-const report = renderReport({ pr, updates, nativePackages, lockFindings, lockApplicable, nodeInfo, rustInfo, risk });
+const report = renderReport({ pr, updates, nativePackages, lockFindings, lockApplicable, nodeInfo, rustInfo, risk, freshnessInfo });
 const dryRun = process.env.DRY_RUN === '1';
 const { riskLabel } = dryRun ? { riskLabel: `${RISK_PREFIX}${risk}-risk` } : replaceLabels(pr, risk);
 const commentUrl = dryRun ? null : upsertComment(pr, report);
@@ -474,6 +553,7 @@ console.log(JSON.stringify({
   nativePackages,
   lockFindings,
   nodeInfo,
+  freshness: freshnessInfo,
   commentUrl,
   dryRun,
   reportPreview: dryRun ? report : undefined,
