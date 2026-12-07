@@ -508,6 +508,7 @@ function upsertComment(pr, report) {
   return created.html_url;
 }
 
+const freshnessInfo = inspectFreshness();
 const pr = api(`repos/${repo}/pulls/${prNumber}`);
 const files = apiPaged(`repos/${repo}/pulls/${prNumber}/files`, 300);
 const commits = apiPaged(`repos/${repo}/pulls/${prNumber}/commits`, 100);
@@ -538,7 +539,6 @@ const nativePackages = inspectNative(updates, headLock);
 const nodeInfo = inspectNodeMatrix(updates, basePkg);
 const rustInfo = rustMatrixRisk(changedPaths);
 const risk = riskLevel({ updates, nativePackages, lockFindings, nodeInfo, rustInfo });
-const freshnessInfo = inspectFreshness();
 const report = renderReport({ pr, updates, nativePackages, lockFindings, lockApplicable, nodeInfo, rustInfo, risk, freshnessInfo });
 const dryRun = process.env.DRY_RUN === '1';
 const { riskLabel } = dryRun ? { riskLabel: `${RISK_PREFIX}${risk}-risk` } : replaceLabels(pr, risk);
