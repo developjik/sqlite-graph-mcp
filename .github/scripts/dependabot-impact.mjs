@@ -397,7 +397,11 @@ function ensureLabel(name, color, description) {
   try {
     api(`repos/${repo}/labels/${encodeURIComponent(name)}`);
   } catch {
-    api(`repos/${repo}/labels`, { method: 'POST', body: { name, color, description } });
+    try {
+      api(`repos/${repo}/labels`, { method: 'POST', body: { name, color, description } });
+    } catch (error) {
+      if (!String(error.stdout).includes('already_exists')) throw error;
+    }
   }
 }
 
